@@ -1,0 +1,8 @@
+name = "ultraman-ps2-assets"
+main = "worker.js"
+compatibility_date = "2026-12-20"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "ultraman-ps2-assets"

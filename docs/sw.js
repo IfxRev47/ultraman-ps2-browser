@@ -1,3 +1,84 @@
+const SEGMENT_SIZE=2*1024*1024,SEGMENT_MIN_FILE=4*1024*1024,CACHE_LIMIT=64*1024*1024
+const segmentCache=new Map()
+let cachedBytes=0
+const REMOTE_LIMIT=4
+let remoteActive=0
+const remoteWaiting=[]
+const latestEpoch=new Map(),activeJobs=new Set()
+const isStale=(owner,epoch)=>owner&&Number.isInteger(epoch)&&(latestEpoch.get(owner)??-1)>epoch
+function supersede(owner,epoch){
+ if(!owner||!Number.isInteger(epoch)||epoch<(latestEpoch.get(owner)??-1))return
+ latestEpoch.set(owner,epoch)
+ for(let index=remoteWaiting.length-1;index>=0;index--){
+  const waiter=remoteWaiting[index]
+  if(waiter.owner===owner&&waiter.epoch<epoch){
+   remoteWaiting.splice(index,1);if(waiter.signal)waiter.signal.removeEventListener('abort',waiter.abort);waiter.reject(Error('superseded'))
+  }
+ }
+ for(const job of Array.from(activeJobs))if(job.owner===owner&&job.epoch<epoch){job.controller.abort();activeJobs.delete(job)}
+}
+async function remoteFetch(url,init,signal,owner,epoch){
+ if(signal?.aborted||isStale(owner,epoch))throw Error('aborted')
+ if(remoteActive>=REMOTE_LIMIT){
+  await new Promise((resolve,reject)=>{
+   const waiter={resolve,reject,signal,owner,epoch}
+   if(signal){
+    waiter.abort=()=>{const index=remoteWaiting.indexOf(waiter);if(index>=0)remoteWaiting.splice(index,1);reject(Error('aborted'))}
+    signal.addEventListener('abort',waiter.abort,{once:true})
+   }
+   remoteWaiting.push(waiter)
+  })
+ }else remoteActive++
+ try{
+  if(signal?.aborted||isStale(owner,epoch))throw Error('aborted')
+  const bytes=/bytes=(\d+)-(\d+)/.exec(init?.headers?.Range||'')
+  const limit=bytes?Math.max(8000,Math.ceil((Number(bytes[2])-Number(bytes[1])+1)/524288)*1000+2000):15000
+  let failure
+  for(let attempt=0;attempt<3;attempt++){
+   if(signal?.aborted||isStale(owner,epoch)){failure=Error('aborted');break}
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),limit)
+   const cancel=()=>controller.abort()
+   const job={controller,owner,epoch};activeJobs.add(job)
+   signal?.addEventListener('abort',cancel,{once:true})
+   try{
+    const response=await fetch(url,{...init,signal:controller.signal})
+    const body=await response.arrayBuffer()
+    clearTimeout(timer);signal?.removeEventListener('abort',cancel);activeJobs.delete(job)
+    if(response.status===429||response.status>=500){failure=Error('remote '+response.status);continue}
+    return {status:response.status,headers:response.headers,body}
+   }catch(error){clearTimeout(timer);signal?.removeEventListener('abort',cancel);activeJobs.delete(job);failure=error;if(signal?.aborted||isStale(owner,epoch))break}
+  }
+  throw failure
+ }finally{
+  let handed=false
+  while(remoteWaiting.length){
+   const next=remoteWaiting.shift()
+   if(next.signal)next.signal.removeEventListener('abort',next.abort)
+   if(next.signal?.aborted||isStale(next.owner,next.epoch)){next.reject(Error('aborted'));continue}
+   next.resolve();handed=true;break
+  }
+  if(!handed)remoteActive--
+ }
+}
+function cacheBuffer(id,data){
+ if(segmentCache.has(id))segmentCache.delete(id)
+ segmentCache.set(id,data);cachedBytes+=data.byteLength
+ while(cachedBytes>CACHE_LIMIT&&segmentCache.size>1){
+  const oldest=segmentCache.keys().next().value
+  cachedBytes-=segmentCache.get(oldest).byteLength;segmentCache.delete(oldest)
+ }
+}
+function getSegment(path,start,end,base,signal,owner,epoch){
+ const id=path+'@'+start+'-'+end
+ const hit=segmentCache.get(id)
+ if(hit){segmentCache.delete(id);segmentCache.set(id,hit);return Promise.resolve(hit)}
+ return (async()=>{
+  const response=await remoteFetch(new URL(path,base),{headers:{Range:'bytes='+start+'-'+end},credentials:'omit',redirect:'error'},signal,owner,epoch)
+  if(response.status!==206||!response.headers.get('content-range')?.startsWith('bytes '+start+'-'+end+'/'))throw Error('range')
+  cacheBuffer(id,response.body)
+  return response.body
+ })()
+}
 self.oninstall=()=>self.skipWaiting()
 self.onactivate=e=>e.waitUntil(self.clients.claim())
 self.onfetch=e=>{
@@ -24,9 +105,16 @@ self.onfetch=e=>{
   const init={status:range?206:200,headers}
   if(e.request.method==='HEAD')return new Response(null,init)
   try{
-   const r=await fetch(new URL(path,file.base),{headers:{Range:'bytes='+(offset+a)+'-'+(offset+b)},credentials:'omit',redirect:'error'})
-   if(r.status!==206||!r.headers.get('content-range')?.startsWith('bytes '+(offset+a)+'-'+(offset+b)+'/'))throw Error('range')
-   return new Response(r.body,init)
+   supersede(file.owner,file.epoch)
+   const start=offset+a,end=offset+b
+   if(file.chunks&&length>=SEGMENT_MIN_FILE&&end-start+1>SEGMENT_SIZE){
+    const jobs=[]
+    for(let position=start;position<=end;position+=SEGMENT_SIZE)jobs.push(getSegment(path,position,Math.min(end,position+SEGMENT_SIZE-1),file.base,e.request.signal,file.owner,file.epoch))
+    const parts=await Promise.all(jobs)
+    return new Response(new Blob(parts),init)
+   }
+   const part=await getSegment(path,start,end,file.base,e.request.signal,file.owner,file.epoch)
+   return new Response(part,init)
   }catch{return new Response(null,{status:502})}
  }
  if(file?.base){
@@ -51,4 +139,3 @@ self.onfetch=e=>{
  return new Response(file.slice(a,b+1),{status:206,headers})
  })())
 }
-

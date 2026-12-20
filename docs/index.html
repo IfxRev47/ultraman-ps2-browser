@@ -8,20 +8,21 @@
 <iframe hidden title="游戏资源" allowfullscreen></iframe>
 <script type="module">
 const $=s=>document.querySelector(s),panel=$('section'),frame=$('iframe'),local=['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='8330'
-let game,files=new Map(),worker,remote,revision=0,online=false,packed=false,catalog
+let game,files=new Map(),worker,remote,revision=0,online=false,packed=false,chunks=false,catalog
+const owner=Math.random().toString(36).slice(2)
 if(!local&&'serviceWorker' in navigator){
- await navigator.serviceWorker.register('./sw.js?v=r2-1')
+ await navigator.serviceWorker.register('./sw.js?v=r2-6')
  worker=(await navigator.serviceWorker.ready).active
  if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))
  window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==frame.contentWindow||typeof e.data!=='string'||!e.data.startsWith(game+'/'))return
-  e.ports[0]?.postMessage(online?{base:remote,packed,part:catalog?.[e.data]}:files.get(e.data)||null)
+  e.ports[0]?.postMessage(online?{base:remote,packed,chunks,part:catalog?.[e.data],owner,epoch:revision}:files.get(e.data)||null)
  })
 }
 if(worker){
  try{
   const config=await fetch('source.json',{cache:'no-store'}).then(r=>r.json())
-  packed=config.packed===true
+  packed=config.packed===true;chunks=config.chunks===true
   if(config.base){
    const url=new URL(config.base)
    if(url.protocol==='https:'||url.hostname==='127.0.0.1')remote=url.href.replace(/\/+$/,'')+'/'
