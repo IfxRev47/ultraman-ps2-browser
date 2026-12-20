@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>声音库 · 格斗进化 3</title><link rel="stylesheet" href="library.css"><link rel="icon" href="data:,">
+<div id="app"><header><i>FE³</i><h1>声音库</h1><a href="./?v=5">模型与动作</a><a href="gallery.html">全库预览</a><a download href="audio/分类表.csv">下载分类表</a></header>
+<div class="sticky"><div class="filters"><input v-model="q" placeholder="搜索原始事件名、角色、用途、编号"><select v-model="group" @change="sub=''"><option value="">全部类别</option><option v-for="v in choices('group')">{{v}}</option></select><select v-model="sub"><option value="">全部用途</option><option v-for="v in choices('sub',group)">{{v}}</option></select><select v-model="who"><option value="">全部角色</option><option v-for="v in choices('who')">{{v}}</option></select><button @click="q=group=sub=who=''">清空</button></div>
+<section><div><b>{{now.name}}</b>　{{now.who}} · {{now.sub}}<br><small>{{now.source||'立体声'}}　{{now.rate}} Hz　{{now.channels}} 声道　{{now.duration}} 秒</small></div><audio controls preload="metadata" ref="player" :src="'audio/'+now.path"></audio><a download :href="'audio/'+now.path">下载 WAV</a></section></div>
+<p>匹配 {{list.length}} 项　·　共 884 个 WAV，另有 1 个未解析事件。多个事件可共用采样。角色和用途按音库与事件名推断，立体声曲目保留源编号。</p>
+<article v-for="a in list" :class="{on:now.name===a.name}" :title="a.note||a.path"><button :disabled="!a.path" @click="play(a)">{{a.path?'▶':'—'}} {{a.name}}</button><span>{{a.who}}</span><span>{{a.group}}</span><span>{{a.sub}}</span><small>{{a.duration==null?'未解析':a.duration.toFixed(2)+' s'}}</small><a v-if="a.path" download :href="'audio/'+a.path">WAV ↓</a><small v-else>无波形</small></article>
+</div><script src="../bridge.js"></script>
+<script type="module">
+import {createApp,ref,computed,nextTick} from '../vendor/vue.esm-browser.prod.js'
+const db=await fetch('audio/index.json').then(r=>r.json())
+createApp({setup(){
+ const q=ref(''),group=ref(''),who=ref(''),sub=ref(''),now=ref(db[9]),player=ref()
+ const choices=(k,g)=>[...new Set(db.filter(a=>!g||a.group===g).map(a=>a[k]))]
+ const list=computed(()=>db.filter(a=>(!group.value||group.value===a.group)&&(!who.value||a.who===who.value)&&(!sub.value||a.sub===sub.value)&&[a.name,a.who,a.group,a.sub,a.source,a.id].join(' ').toLowerCase().includes(q.value.trim().toLowerCase())))
+ async function play(a){now.value=a;await nextTick();player.value.currentTime=0;try{await player.value.play()}catch(e){if(e.name!=='AbortError')console.error(e)}}
+ return {choices,list,q,group,who,sub,now,play,player}
+}}).mount('#app')</script></html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>奥特曼格斗进化0 · 模型场景动作资产库</title>
+<script src="../bridge.js"></script>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <header class="topbar">
+    <div class="brand"><span class="sigil">FE<span>0</span></span><div><h1>奥特曼格斗进化0</h1><p>PSP 模型 · 场景 · 纹理 · 动作 · 声音 资产库</p></div></div>
+    <nav class="tabs"><button v-for="t in tabs" :key="t.id" :class="{active:tab===t.id}" @click="switchTab(t.id)"><span class="tico" v-html="t.icon"></span>{{t.label}}</button></nav>
+    <div class="platform"><span class="dot"></span>ULJS00069 <small>PSP / 本地资源</small></div>
+  </header>
+
+  <section class="workspace" v-show="tab==='actors'||tab==='stages'">
+    <aside class="sidebar left">
+      <div class="side-head"><span>{{tab==='actors'?'角色名册':'场景列表'}}</span><em>{{tab==='actors'?db.actors.length:db.stages.length}}</em></div>
+      <div class="search"><input v-model="query" :placeholder="tab==='actors'?'搜索角色 / 代号':'搜索场景编号'"></div>
+      <div class="chips" v-if="tab==='actors'"><button :class="{on:cat==='all'}" @click="setCat('all')">全部</button><button :class="{on:cat==='hero'}" @click="setCat('hero')">光之巨人</button><button :class="{on:cat==='enemy'}" @click="setCat('enemy')">怪兽 / 宇宙人</button></div>
+      <div class="lib-list">
+        <button v-for="a in filteredItems" :key="a.key" class="lib-item" :class="{on:current&&current.key===a.key}" @click="loadItem(a)">
+          <span class="thumb"><img v-if="a.tex" :src="'./'+a.tex" loading="lazy" alt=""><i v-else>{{a.code||a.key.slice(0,2)}}</i></span>
+          <span class="lib-text"><b>{{a.label}}</b><small>{{a.key}} · {{a.tris.toLocaleString()}} 面</small></span>
+          <span class="chev">›</span>
+        </button>
+        <div class="empty" v-if="!filteredItems.length">没有匹配的条目</div>
+      </div>
+      <div class="side-foot"><span>缩放基准</span><b>PS2 FE3 × {{(tab==='actors'?db.meta.scaleActor:db.meta.scaleStage)}}</b></div>
+    </aside>
+
+    <main class="stage">
+      <canvas ref="canvas"></canvas>
+      <div class="stage-top">
+        <div class="crumb"><span class="badge">{{current?.code||current?.key||'—'}}</span><div><h2>{{current?.label||loadingText}}</h2><p>{{tab==='actors'?'角色模型 · 实时骨骼蒙皮':'场景模型 · 静态几何'}} <span v-if="current">/ {{current.tris.toLocaleString()}} 三角面</span></p></div></div>
+        <div class="view-tools"><button @click="fitView" title="复位镜头">复位视角</button><button @click="resetMaterials" title="恢复默认贴图">默认贴图</button><button @click="toggleFullscreen" title="全屏">全屏</button></div>
+      </div>
+      <div class="hint" v-if="!error"><kbd>左键</kbd> 旋转 <kbd>右键</kbd> 平移 <kbd>滚轮</kbd> 缩放 <kbd>空格</kbd> 播放/暂停</div>
+      <div class="loading" v-if="loading"><span class="spinner"></span>正在解码模型与动作…</div>
+      <div class="error" v-if="error"><b>加载异常</b><span>{{error}}</span><button @click="error=''">关闭</button></div>
+      <footer class="playbar" v-if="tab==='actors'&&model">
+        <button class="play" @click="togglePlay">{{playing?'暂停':'播放'}}</button>
+        <input class="range" type="range" min="0" :max="Math.max(0,duration-1)" step="0.05" v-model.number="frame" @input="onScrub">
+        <span class="counter">{{(frame+1).toFixed(1)}}<i>/{{duration}}f</i></span>
+        <select v-model.number="speed"><option v-for="s in [.25,.5,1,1.5,2]" :value="s">{{s}}×</option></select>
+        <label class="check"><input type="checkbox" v-model="lock"><span>原地播放</span></label>
+      </footer>
+    </main>
+
+    <aside class="sidebar right">
+      <template v-if="model&&current">
+        <div class="insp-title"><span>检视面板</span><button class="ghost" @click="fitView">适配</button></div>
+        <div class="stats"><div><small>三角面</small><b>{{current.tris.toLocaleString()}}</b></div><div><small>{{tab==='actors'?'骨骼节点':'场景节点'}}</small><b>{{model.nb}}</b></div><div><small>材质组</small><b>{{model.entries.length}}</b></div><div><small>{{tab==='actors'?'动作片段':'贴图槽'}}</small><b>{{tab==='actors'?data.animations.length:current.texs.length}}</b></div></div>
+        <div class="toggle-grid">
+          <label><input type="checkbox" v-model="textureOn" @change="refreshMaterials"><span>纹理贴图</span></label>
+          <label><input type="checkbox" v-model="vertexColorOn" @change="refreshMaterials"><span>顶点色</span></label>
+          <label><input type="checkbox" v-model="wireframe" @change="refreshMaterials"><span>线框</span></label>
+          <label><input type="checkbox" v-model="skeleton" @change="refreshOverlay"><span>骨架线</span></label>
+          <label v-if="tab==='stages'"><input type="checkbox" v-model="sky" @change="refreshOverlay"><span>远景 / 天空</span></label>
+          <label><input type="checkbox" v-model="showGrid" @change="refreshOverlay"><span>地面网格</span></label>
+          <label><input type="checkbox" v-model="autoRotate"><span>自动旋转</span></label>
+        </div>
+
+        <template v-if="tab==='actors'">
+          <div class="section-title"><span>动作片段</span><em>{{data.animations.length}}</em></div>
+          <div class="row2"><input v-model="clipQuery" placeholder="筛选 A000…"><button :class="{on:clip<0}" @click="selectClip(-1)">默认姿势</button></div>
+          <div class="clip-list">
+            <button v-for="(a,i) in filteredClips" :key="a.name" :class="{on:clip===clipIndex(a)}" @click="selectClip(clipIndex(a))"><span>{{a.name}}</span><small>{{a.frames}} 帧 · {{a.tracks.length}} 轨</small><em>{{(a.frames/60).toFixed(1)}}s</em></button>
+            <div class="empty" v-if="!filteredClips.length">没有匹配的动作</div>
+          </div>
+        </template>
+
+        <div class="section-title"><span>材质与贴图调色板</span><em>{{model.entries.length}}</em></div>
+        <div class="mat-list">
+          <div class="mat-row" v-for="m in model.entries" :key="m.materialId">
+            <span class="mat-thumb"><img v-if="m.texture&&textureOn" :src="'./'+m.texture" alt=""><i v-else>{{m.materialId}}</i></span>
+            <div class="mat-meta"><b>#{{m.materialId}} <small>类型 {{m.type}}</small></b><span>{{m.triangles}} 面 · {{m.tex?.pom||'无贴图'}}</span>
+              <select v-if="m.tex&&palettesFor(m.tex.pomIndex).length>1" :value="m.tex.palette" @change="changePalette(m,Number($event.target.value))"><option v-for="p in palettesFor(m.tex.pomIndex)" :value="p.palette">调色板 {{p.palette}} · {{p.palette_name||'—'}}</option></select>
+            </div>
+          </div>
+        </div>
+        <div class="export-row"><button class="primary" @click="exportGLB" :disabled="exporting">{{exporting?'导出中…':'导出当前姿态 GLB'}}</button><button @click="exportObj">导出 OBJ</button><button @click="exportClip">导出动作 JSON</button></div>
+        <p class="fine">GLB / OBJ 会保存当前帧的蒙皮结果，可直接拖入 Blender；原始通道数据见「导出动作 JSON」。</p>
+      </template>
+      <div class="placeholder" v-else-if="!loading"><span>◈</span><p>从左侧选择一个{{tab==='actors'?'角色':'场景'}}</p></div>
+    </aside>
+  </section>
+
+  <section class="page textures-page" v-if="tab==='textures'">
+    <div class="page-head"><div><span class="eyebrow">TEXTURE ARCHIVE</span><h2>纹理贴图库 <em>{{texFiltered.length}}</em><small>/ {{texMeta.length}} 张</small></h2><p>全部 POM 已按 PSP GE 的 16 字节 × 8 行块解混排，并还原多调色板。点击任意贴图查看原始尺寸。</p></div><div class="search big"><input v-model="texQuery" placeholder="搜索文件名 / 组号，例如 mantex、01D、g164"></div></div>
+    <div class="tex-grid"><button class="tex-card" v-for="t in texPage" :key="t.file" @click="texPreview=t"><span class="tex-frame checker"><img :src="'./'+t.file" loading="lazy" alt=""></span><b>{{t.palette_name||t.pom||'未命名'}}</b><small>G{{t.group}} · #{{t.index}} · p{{t.palette}} · {{t.width}}×{{t.height}}</small></button></div>
+    <div class="pager" v-if="texFiltered.length>texPageSize"><button @click="texPageNo=Math.max(1,texPageNo-1)" :disabled="texPageNo<=1">上一页</button><span>{{texPageNo}} / {{texPages}}</span><button @click="texPageNo=Math.min(texPages,texPageNo+1)" :disabled="texPageNo>=texPages">下一页</button></div>
+    <div class="modal" v-if="texPreview" @click.self="texPreview=null"><div class="modal-card"><button class="close" @click="texPreview=null">×</button><div class="checker big"><img :src="'./'+texPreview.file" alt=""></div><h3>{{texPreview.palette_name||texPreview.pom||'未命名贴图'}}</h3><p>组 G{{texPreview.group}} · POM #{{texPreview.index}} · 调色板 {{texPreview.palette}}/{{texPreview.palettes-1}} · {{texPreview.width}}×{{texPreview.height}} · {{texPreview.ncolors}} 色</p><a class="btn" :href="'./'+texPreview.file" :download="texPreview.file.split('/').pop()">下载 PNG</a></div></div>
+  </section>
+
+  <section class="page audio-page" v-if="tab==='audio'">
+    <div class="page-head"><div><span class="eyebrow">SOUND ARCHIVE</span><h2>声音库 <em>{{audioList.length}}</em><small>条 PCM 音轨</small></h2><p>RIFF ATRAC3+ 与 pBAV/VAB 声库全部由 vgmstream 解码为可播放的 WAV。点击条目立即试听。</p></div><div class="search big"><input v-model="audioQuery" placeholder="搜索角色 / 声库 / 轨号"><div class="chips"><button :class="{on:audioKind==='all'}" @click="audioKind='all'">全部</button><button :class="{on:audioKind==='wav'}" @click="audioKind='wav'">音乐 / 系统</button><button :class="{on:audioKind==='vab'}" @click="audioKind='vab'">角色 / 音效</button></div></div></div>
+    <div class="audio-grid"><button class="audio-card" v-for="s in audioFiltered" :key="s.file" :class="{on:track&&track.file===s.file}" @click="playTrack(s)"><span class="audio-ico" v-if="track&&track.file===s.file&&audioPlaying">Ⅱ</span><span class="audio-ico" v-else>▶</span><div><b>{{s.title}}</b><small>{{s.sub}} · {{(s.bytes/1024).toFixed(0)}} KB</small></div></button></div>
+    <div class="audio-dock" v-if="track"><div class="now"><span class="wave"><i v-for="n in 16" :key="n" :style="{animationDelay:(n*.06)+'s'}"></i></span><div><small>NOW PLAYING</small><b>{{track.title}}</b><em>{{track.sub}}</em></div></div><audio ref="audioEl" :src="'./'+track.file" controls autoplay @play="audioPlaying=true" @pause="audioPlaying=false" @ended="audioPlaying=false"></audio><a class="btn ghost-btn" :href="'./'+track.file" :download="track.file.split('/').pop()">下载 WAV</a></div>
+  </section>
+
+  <section class="page about-page" v-if="tab==='about'">
+    <div class="about-hero"><span class="eyebrow">PSP → BLENDER / WEB</span><h2>从 UMD 镜像到可交互资产库</h2><p>本库直接解析《奥特曼格斗进化0》日版镜像 <code>ULJS00069</code> 的 <code>YUMFILE.BIN</code> 容器，不依赖外部模型替换包。所有坐标、UV、权重与动作均来自游戏原始数据。</p></div>
+    <div class="about-grid">
+      <article><b>01 / 容器解包</b><h3>YUM 归档</h3><p>718 个资源组、6,980 个子资源：148 个 MDL、336 个 ANM、4,326 个 POM、47 个 BOM、212 个 pBAV、34 个 RIFF WAV、1,157 个 CMSP 着色器片段全部落盘。</p><dl><dt>索引结构</dt><dd>组表 16 字节/项 · 子表 12 字节/项</dd><dt>原始数据</dt><dd>extracted/raw/</dd></dl></article>
+      <article><b>02 / 纹理还原</b><h3>POM 解混排与调色板</h3><p>PSP GE 纹理按 128 bit × 8 行的块存储。解码时按块还原像素、将 4bit 索引拆成高低半字节，并为每个 POM 的每个 CLUT 调色板输出独立 PNG，共 {{texMeta.length}} 张。</p><dl><dt>透明通道</dt><dd>PSP 调色板 alpha × 2（上限 255）</dd><dt>输出</dt><dd>extracted/textures/g###/</dd></dl></article>
+      <article><b>03 / 模型与蒙皮</b><h3>MDL 几何 / 权重 / 骨架</h3><p>每个 64 字节骨骼记录包含欧拉角、位移、缩放、父节点与网格段指针。网格段按材质类型解析交错索引，绑定权重最多保留 4 个影响并归一化，用于浏览器实时 GPU 蒙皮。</p><dl><dt>角色缩放</dt><dd>× {{db.meta.scaleActor}}（对齐 PS2 版 177.7 单位基准身高）</dd><dt>场景缩放</dt><dd>× {{db.meta.scaleStage}}（对齐 PS2 版约 10,000 单位场景跨度）</dd></dl></article>
+      <article><b>04 / 动作采样</b><h3>ANM 四元数关键帧</h3><p>每条动作记录以 14 字节描述 25+ 条轨道：旋转为 16bit 定点四元数（π/65536 弧度），位移与缩放为 float 关键帧。浏览器按 60 帧/秒采样并做最短路径球面插值。共载入 {{totalClips}} 段主动作。</p><dl><dt>根运动</dt><dd>可切换“原地播放”锁定根节点水平位移</dd><dt>骨骼映射</dt><dd>按角色骨架匹配通道</dd></dl></article>
+      <article><b>05 / 声音</b><h3>ATRAC3+ 与 VAB ADPCM</h3><p>24 个不重复 RIFF ATRAC3+ 文件与 24 个不重复 pBAV 声库（373 条流）经 vgmstream 解码为 44.1k/16bit PCM WAV；重复资源组仅保留一次并记录在 audio.json。</p><dl><dt>系统 / BGM</dt><dd>{{audioWavCount}} 条</dd><dt>角色 / 音效</dt><dd>{{audioVabCount}} 条</dd></dl></article>
+      <article><b>06 / 预览</b><h3>单独检查场景主体</h3><p>默认隐藏大型远景。勾选远景 / 天空可检查外层网格。动作按角色骨架映射，部分挂件与特效仍需另行核对。</p></article>
+    </div>
+  </section>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
+

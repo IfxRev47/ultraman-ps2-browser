@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>全库预览 · 格斗进化 3</title><link rel="stylesheet" href="library.css"><link rel="icon" href="data:,"><div id="app">
+<header><i>FE³</i><h1>全库预览</h1><a href="./?v=5">模型与动作</a><a href="audio.html">声音库</a></header>
+<div class="sticky filters"><button v-for="k in ['全部','奥特曼','怪兽 / 宇宙人','场景','附属模型']" :class="{on:tab===k}" @click="tab=k">{{k}}</button><input v-model="q" placeholder="搜索名称或编号"><small>{{list.length}} 项</small></div>
+<div id="grid"><a v-for="a in list" :href="'./?v=5&model='+encodeURIComponent(a.code)"><img :src="a.thumb" loading="lazy"><b>{{a.label}}</b><small>{{a.name}}</small></a></div></div>
+<script src="../bridge.js"></script>
+<script type="module">
+import {createApp,ref,computed} from '../vendor/vue.esm-browser.prod.js'
+import {names,stages} from './labels.js'
+const db=await fetch('data/index.json').then(r=>r.json()),rows=[]
+for(const a of db.actors)rows.push({...a,label:names[a.name],code:a.name,tab:a.kind==='ultra'?'奥特曼':'怪兽 / 宇宙人'})
+for(const a of db.stages)rows.push({...a,label:a.stage+' · '+stages[a.stage-1],code:a.stage,tab:'场景'})
+for(const a of db.other)rows.push({...a,label:a.stage?'场景 '+a.stage+' · 零件':a.id.startsWith('player_help')?'援护模型':'附属模型',code:a.id,tab:'附属模型'})
+createApp({setup(){const q=ref(''),tab=ref('全部'),list=computed(()=>rows.filter(a=>(tab.value==='全部'||a.tab===tab.value)&&(a.name+a.label).toLowerCase().includes(q.value.toLowerCase())));return {q,tab,list}}}).mount('#app')</script></html>

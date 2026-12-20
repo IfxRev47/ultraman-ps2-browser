@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>奥特曼ps2游戏资源浏览</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a111e;color:#e1edf7;font:14px system-ui;height:100dvh;display:flex;flex-direction:column}header{display:flex;align-items:center;padding:9px 18px;gap:8px;background:#111f30;border-bottom:1px solid #283c50;overflow:auto;flex:none;white-space:nowrap}strong{font-size:17px;margin-right:24px}button,a{font:inherit;color:#adbed0;background:none;border:1px solid transparent;text-decoration:none;padding:8px 14px;border-radius:7px;cursor:pointer}button:hover,a:hover{background:#1b3144}button.on,#pick{background:#76edd5;color:#092631;font-weight:650}a{margin-left:auto}iframe{width:100%;flex:1;border:0}section{width:min(540px,90%);margin:auto;line-height:1.9}h1{font-size:27px}p{color:#b8cee1}code{color:#76edd5}#msg{color:#ffb596}small{color:#85a2bc}@media(max-width:740px){strong{display:none}header{padding:6px;gap:2px}button,a{padding:6px;font-size:12px}}
+</style>
+<header><strong>奥特曼ps2游戏资源浏览</strong><button data-k="nexus">奈克瑟斯</button><button data-k="fe3">格斗进化 3</button><button data-k="fe0">格斗进化 0 · PSP</button><a href="https://github.com/IfxRev47/ultraman-ps2-browser" target="_blank" rel="noopener">提取脚本 ↗</a></header>
+<section hidden><small>本地资源库　/　离线读取</small><h1></h1><p>先用仓库中的脚本提取自己的游戏镜像，再选择 <code></code>。文件只在浏览器内读取，不会上传。切换游戏时可以分别选择目录。</p><button id="pick">选择已提取的文件夹</button><input type="file" webkitdirectory multiple hidden><p id="msg"></p></section>
+<iframe hidden title="游戏资源" allowfullscreen></iframe>
+<script type="module">
+const $=s=>document.querySelector(s),panel=$('section'),frame=$('iframe'),local=['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='8330'
+let game,files=new Map(),worker
+if(!local&&'serviceWorker' in navigator){
+ await navigator.serviceWorker.register('./sw.js')
+ worker=(await navigator.serviceWorker.ready).active
+ if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))
+ window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==frame.contentWindow||typeof e.data!=='string'||!e.data.startsWith(game+'/'))return
+  e.ports[0]?.postMessage(files.get(e.data)||null)
+ })
+}
+function openGame(){
+ frame.hidden=false;panel.hidden=true;frame.src=game+'/index.html'
+}
+function change(k){
+ game=k;location.hash=k
+ for(let b of document.querySelectorAll('[data-k]')){b.classList.toggle('on',b.dataset.k===k);if(b.dataset.k===k)$('h1').textContent=b.textContent}
+ if(local||files.has(game+'/data/index.json'))return openGame()
+ frame.hidden=true;frame.src='about:blank';panel.hidden=false;$('#msg').textContent=worker?'':'请用支持 Service Worker 的浏览器或运行本地服务。'
+ $('code').textContent={fe0:'包含 web 和 extracted 的 PSP 项目目录',fe3:'含 data 和 audio 的 web 目录',nexus:'含 index.json 的 nexus 输出目录'}[k]
+}
+$('#pick').onclick=()=>$('input').click()
+$('input').onchange=e=>{
+ let temp=new Map()
+ for(let f of e.target.files){
+ let path=f.webkitRelativePath.split('/').slice(1).join('/')
+ if(game==='fe0')path=path.replace(/^web\//,'')
+ if(game==='nexus')path='data/'+path
+ if(!/^(data|audio|extracted)\//.test(path)||/\/(raw|iso)\//i.test(path)&&game!=='nexus'||/\.(iso|chd|exe|js|html)$/i.test(path))continue
+ temp.set(game+'/'+path,f)
+ }
+ if(!temp.has(game+'/data/index.json')){$('#msg').textContent='未找到对应的 index.json，请检查目录层级。';return}
+ for(let [k,f] of temp)files.set(k,f)
+ openGame()
+}
+for(let b of document.querySelectorAll('[data-k]'))b.onclick=()=>change(b.dataset.k)
+change(['fe0','fe3','nexus'].includes(location.hash.slice(1))?location.hash.slice(1):'nexus')
+</script></html>
