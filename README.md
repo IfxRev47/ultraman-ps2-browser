@@ -2,11 +2,13 @@
 
 [打开静态浏览器](https://ifxrev47.github.io/ultraman-ps2-browser/) · [GPL-3.0](LICENSE)
 
-面向日版《奈克瑟斯》《格斗进化 3》和 PSP《格斗进化 0》的本地资源研究工具。支持模型旋转、动作播放、贴图查看、声音试听与下载。此项目不包含游戏或光盘内容。请仅处理有权使用的本地文件。仓库的开源许可仅适用于工具代码，第三方库保留各自许可。
+面向日版《奈克瑟斯》《格斗进化 3》和 PSP《格斗进化 0》的资源浏览工具。支持模型旋转、动作播放、贴图查看、声音试听与下载。GitHub Pages 托管静态界面，已经分包的浏览资源由 Cloudflare R2 按需读取；也可以离线选择本地目录。仓库的开源许可仅适用于工具代码，第三方库保留各自许可。
 
 ## 浏览已经提取的文件
 
-静态页面需要浏览器支持 Service Worker 和文件夹选择。选游戏后选择对应的输出目录。网页在本地读取文件，刷新后需要重新选择。推荐只选择提取结果目录，避免浏览器扫描大量无关文件。
+在线模式需要浏览器支持 Service Worker，打开[静态浏览器](https://ifxrev47.github.io/ultraman-ps2-browser/)后会自动读取 `docs/source.json` 指向的资源库。R2 中的每个游戏拆成一个 `manifest.json` 和若干不超过 32 MB 的 `.pack`；Service Worker 根据清单用 HTTP Range 只取当前查看的文件片段。音频拖动进度条、模型、动作和贴图均从远程资源读取，不需要把完整资源下载到仓库。
+
+离线模式需要文件夹选择。选游戏后选择对应的输出目录。网页在本地读取文件，刷新后需要重新选择。推荐只选择提取结果目录，避免浏览器扫描大量无关文件。若在线地址不可用，可点击“资源来源”切换回本地目录。
 
 | 游戏 | 选择的目录包含 |
 | --- | --- |
@@ -76,3 +78,14 @@ node ../ultraman-ps2-browser/tools/fe3/decodeAudio.mjs
 ## 开发与部署
 
 静态文件在 docs 内，GitHub Pages 发布 main 分支的 /docs。请勿将镜像、导出资源或本地工具二进制文件提交到仓库。Three.js 和 Vue 的许可保存在 docs/vendor。外部依赖包括 [DragonFF](https://github.com/Parik27/DragonFF)、[vgmstream](https://github.com/vgmstream/vgmstream) 和 [libchdr](https://github.com/rtissera/libchdr)。
+
+公有浏览资源位于 Cloudflare R2 存储桶 `ultraman-ps2-assets`，当前公共只读入口为 `https://pub-27d4f2782dc643d394faf868a72a4187.r2.dev/`。`docs/source.json` 的 `base` 与 `packed: true` 决定在线模式；切换到自有域名时只需更新此处。R2 允许来自静态页面的 GET/HEAD 和 Range 请求，响应暴露 `Content-Range`、`Content-Length` 与 `Accept-Ranges`。`.pack` 使用内容哈希命名并设置一年不可变缓存，清单短缓存。
+
+重新发布资源时，在仓库目录设置 `NEXUS`、`FE3`、`FE0` 指向各自的提取结果，运行：
+
+```sh
+python -X utf8 cloud_manifest.py
+python -X utf8 cloud_pack.py ../work/cloud-release
+```
+
+随后将 `cloud-release` 中的 `.pack` 和 `manifest.json` 上传到 R2 同名键。清单最后发布，避免访客读到尚不存在的分片。静态页和在线资源互不打包在同一仓库：更新 R2 内容只需替换远程资源，`docs` 仅保留页面和查看器代码。
