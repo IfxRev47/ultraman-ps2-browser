@@ -16,7 +16,8 @@ def swiz(raw,w,h,nc):
                 pos+=16
     return bytes(dst[:rb*h])
 def decode_pom(idx):
-    o,sz,_=subs[idx];d=b[o:o+sz]; w,h,t,z=struct.unpack_from("<4I",d,4); nc,k=struct.unpack_from("<HH",d,24)
+    # POM stores rows before columns. Unswizzle using the physical row stride.
+    o,sz,_=subs[idx];d=b[o:o+sz]; h,w,t,z=struct.unpack_from("<4I",d,4); nc,k=struct.unpack_from("<HH",d,24)
     if nc not in (16,256): raise ValueError(f"bad nc {nc}")
     n=k+1; proff=64; pixoff=proff+n*nc*4; pixsz=int(w*h*(1 if nc==256 else .5)); raw=d[pixoff:pixoff+pixsz]
     if len(raw)<pixsz: raise ValueError(f"short pixels {len(raw)}<{pixsz}")
@@ -40,7 +41,7 @@ for row in poms:
     for pi,pal in enumerate(pals):
         nm=names[pi]; st=re.sub(r"[^A-Za-z0-9_.-]","",nm).replace(".pom","").replace(".po","").strip("._-")[:24]
         if not stem and st: stem=st
-        fn=f"pom{idx:04d}_p{pi}_{st or 'tex'}.png"; im=Image.fromarray(pal[indices]); im.save(gd/fn,optimize=True)
+        fn=f"pom{idx:04d}_p{pi}_{st or 'tex'}.png"; im=Image.fromarray(pal[indices]); im.save(gd/fn,compress_level=3)
         meta.append(dict(index=idx,group=gi,slot=row["slot"],pom=stem,width=w,height=h,ncolors=nc,palette=pi,palettes=n,palette_name=nm or stem,file=f"extracted/textures/g{gi:03d}/{fn}"))
 (ROOT/"extracted/textures.json").write_text(json.dumps(meta,separators=(",",":")),encoding="utf-8")
 print("texture images",len(meta),"poms",len(poms),"failed",failed[:5])

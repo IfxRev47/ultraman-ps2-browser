@@ -98,12 +98,14 @@ def export_model(idx,key,label,texcfg,anim_idx,group,scale,kind,extra=None):
  if anim_idx is not None:
   try:
    for ri,rec in enumerate(parse_anm(anim_idx)):
-    tracks=[]
+    tracks=[];aux=[]
     for tid,tr in rec["tracks"].items():
      if tid not in channel_map:continue
      pos=[[t,round(x*S,4),round(y*S,4),round(z*S,4)] for t,x,y,z in tr["pos"]]
-     tracks.append({"id":channel_map[tid],"channel":tid,"rot":tr["rot"],"pos":pos,"scl":tr["scl"]})
-    if tracks:anims.append({"name":f"A{ri:03d}","frames":rec["frames"],"tracks":tracks})
+     # These two effect clips also use 77-82, outside the cape hierarchy.
+     target=aux if key=='TEMPEROR' and tid>=77 and 81 in rec['tracks'] and 82 in rec['tracks'] else tracks
+     target.append({"id":channel_map[tid],"channel":tid,"rot":tr["rot"],"pos":pos,"scl":tr["scl"]})
+    if tracks:anims.append({"name":f"A{ri:03d}","frames":rec["frames"],"tracks":tracks,"aux":aux})
   except Exception: raise
  rawv=sum(len(g["pos"])//3 for g in mats)
  data={"id":key,"key":key,"label":label,"name":key.upper(),"kind":kind,"group":group,"sourceMdl":idx,"sourceMdlFile":man[idx]["file"],"sourceAnm":anim_idx,"unitScale":S,"bones":bones,"materials":mats,"animations":anims,"tris":sum(len(g["tri"])//3 for g in mats),"vertices":rawv}
@@ -112,25 +114,25 @@ def export_model(idx,key,label,texcfg,anim_idx,group,scale,kind,extra=None):
 # ------------------ actor configs ------------------
 # cfg tuple: key,label,mdl,anm,group,tex order (by stems -> indices resolved)
 actors_cfg=[
- ("MAN","奥特曼",66,67,5,["mantex","ntex16d","mantex16","zz_ulcontex"]),
- ("ZOFFY","佐菲",101,102,6,["zoftex","ftex16d","zoftex16","zz_ulcontex"]),
- ("ACE","艾斯奥特曼",139,140,7,["acetex","etex16d","acetex16","zz_ulcontex"]),
- ("SEV","赛文奥特曼",199,200,25,["sevtex","vtex16d","sevtex16","zz_ulcontex"]),
- ("JACK","杰克奥特曼",385,386,46,["jacktex","cktex16d","jacktex16","zz_ulcontex"]),
- ("TARO","泰罗奥特曼",650,651,86,["tarotex","rotex16d","tarotex16","zz_ulcontex"]),
- ("LEO","雷欧奥特曼",787,788,106,["leotex","otex16d","leotex16","nuntex","zz_ulcontex"]),
- ("FATHER","奥特之父",1058,1059,146,["dadytex","dytex16d","dadytex16","areitex1"]),
- ("MEBIUS","梦比优斯奥特曼",1112,1113,164,["mebitex","bitex16d","mebitex16","zz_ulcontex"]),
- ("BALTAN","巴尔坦星人",1199,1200,183,["baltex","baltex16d","baltex16"]),
- ("ZETTON","泽顿",1250,1251,201,["zettex","ttex16d","zettex16"]),
+ ("MAN","奥特曼",66,67,5,["mantex","mantex16","zz_ulcontex"]),
+ ("ZOFFY","佐菲",101,102,6,["zoftex","zoftex16","zz_ulcontex"]),
+ ("ACE","艾斯奥特曼",139,140,7,["acetex","acetex16","zz_ulcontex"]),
+ ("SEV","赛文奥特曼",199,200,25,["sevtex","sevtex16","zz_ulcontex"]),
+ ("JACK","杰克奥特曼",385,386,46,["jacktex","jacktex16","zz_ulcontex"]),
+ ("TARO","泰罗奥特曼",650,651,86,["tarotex","tarotex16","zz_ulcontex"]),
+ ("LEO","雷欧奥特曼",787,788,106,["leotex","leotex16","nuntex","zz_ulcontex"]),
+ ("FATHER","奥特之父",1058,1059,146,["dadytex","dadytex16","areitex1"]),
+ ("MEBIUS","梦比优斯奥特曼",1112,1113,164,["mebitex","mebitex16","zz_ulcontex"]),
+ ("BALTAN","巴尔坦星人",1199,1200,183,["baltex","baltex16"]),
+ ("ZETTON","泽顿",1250,1251,201,["zettex","zettex16"]),
  ("ELEKING","艾雷王",1354,1355,220,["eletex0","ele_ef"]),
- ("NACKLE","纳克尔星人",1441,67,239,["nacktex","cktex16d","nacktex16"]),
- ("BK","布莱克王",1440,1442,239,["bktex","tex16d","bktex16"]),
- ("VAKISHIM","瓦基西姆",1536,1537,258,["vakitex","kitex16d","vakitex16"]),
- ("HIPPORIT","希波利特星人",1663,1664,278,["hipotex","potex16d","hipotex16","hipo_capsule_tex"]),
- ("TEMPEROR","泰恩佩拉星人",1845,1846,299,["temptex","nptex16d","temptex16"]),
- ("BABARUE","巴巴尔星人",2077,2078,321,["babatex","batex16d","babatex16"]),
- ("ZETTON_B","泽顿·特殊形态",1297,1299,202,["zettex","ttex16d","zettex16"]),
+ ("NACKLE","纳克尔星人",1441,67,239,["nacktex","nacktex16"]),
+ ("BK","布莱克王",1440,1442,239,["bktex","bktex16"]),
+ ("VAKISHIM","瓦基西姆",1536,1537,258,["vakitex","vakitex16"]),
+ ("HIPPORIT","希波利特星人",1663,1664,278,["hipotex","hipotex16","hipo_capsule_tex"]),
+ ("TEMPEROR","泰恩佩拉星人",1845,1846,299,["temptex","temptex16"]),
+ ("BABARUE","巴巴尔星人",2077,2078,321,["babatex","babatex16"]),
+ ("ZETTON_B","泽顿·特殊形态",1297,1299,202,["zettex","zettex16"]),
 ]
 stem_to_group=collections.defaultdict(dict)
 for gi,poms in pom_by_group.items():
@@ -155,6 +157,9 @@ def resolve(gi,stems):
 index={"meta":{"title":"奥特曼格斗进化0 · 模型场景动作资产库","disc":"ULJS00069","scaleActor":ACTOR_SCALE,"scaleStage":STAGE_SCALE,"reference":"奥特曼格斗进化3 (PS2)","axes":"Y-up, 1 unit = reference display unit"},"actors":[],"stages":[],"other":[],"audio":{}}
 for key,label,mdl,anm,gi,stems in actors_cfg:
  texcfg=resolve(gi,stems) if stems else []
+ # The 2x2 driver palettes are not model slots. Keep atlas, light, prop and cuff in draw order.
+ if any(byidx[j][0]['width']==2 for j in texcfg):raise ValueError((key,texcfg))
+ print(key,texcfg,flush=True)
 
  try:data=export_model(mdl,key,label,texcfg,anm,gi,ACTOR_SCALE,"actor")
  except Exception: raise

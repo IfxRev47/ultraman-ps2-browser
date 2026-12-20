@@ -46,7 +46,10 @@ export function buildModel(data,renderer,opts={}){
     meshes.push(mesh);entries.push(entry);materials.push(entry)
   }
   // Skeleton overlay
-  const links=[];for(let i=0;i<nb;i++){const p=data.bones[i].parent;if(p>=0)links.push(i,p)}
+  const rigRoot=data.animations?.[0]?.tracks.find(t=>t.channel===0)?.id??0
+  const active=new Set()
+  for(const e of entries)for(const ids of e.ib)for(let id of ids)while(id>=0&&!active.has(id)){active.add(id);id=data.bones[id].parent}
+  const links=[];for(let i=0;i<nb;i++){const p=data.bones[i].parent;if(p>=0&&active.has(i))links.push(i,p)}
   const lineGeom=new T.BufferGeometry();lineGeom.setAttribute('position',new T.BufferAttribute(new Float32Array(links.length*3),3))
   const lines=new T.LineSegments(lineGeom,new T.LineBasicMaterial({color:0x55ffe6,depthTest:false,transparent:true,opacity:.9}));lines.frustumCulled=false;lines.visible=false;lines.renderOrder=20;root.add(lines)
   // world grid helper not in root; app manages
@@ -80,14 +83,16 @@ export function buildModel(data,renderer,opts={}){
   for(const e of entries){const n=e.posAttr.count,ib=new Uint8Array(n*4),wt=new Float32Array(n*4);for(let i=0;i<n;i++){for(let k=0;k<4;k++){ib[i*4+k]=e.ib[i][k];wt[i*4+k]=e.wt[i][k]}}e.ibArr=ib;e.wtArr=wt}
   function pose(time=0,lock=false,clipIndex=-1){
     const tr=clipIndex>=0?tracksOf(clipIndex):null
+    const armed=data.key==='LEO'&&tr?.has(60)&&tr?.has(61)
+    if(data.key==='LEO')for(const e of entries)if(e.materialId===8)e.mesh.visible=!!armed
     for(let i=0;i<nb;i++){
       let p=restPos[i],q=restQuat[i],s=restScale[i]
       const t=tr&&tr.get(i)
       if(t){
-        const a=sampleVec(t.pos,time,tmpV);if(a){p=a;p.x=lock&&i===0?0:p.x;p.z=lock&&i===0?0:p.z}
+        const a=sampleVec(t.pos,time,tmpV);if(a){p=a;p.x=lock&&i===rigRoot?restPos[i].x:p.x;p.z=lock&&i===rigRoot?restPos[i].z:p.z}
         const bq=sampleQuat(t.rot,time,tmpQ);if(bq)q=bq
         const cs=sampleVec(t.scl,time,tmpS);if(cs)s=cs
-      } else if(lock&&i===0){p=tmpV.copy(restPos[i]);p.x=0;p.z=0}
+      }
       local[i].compose(p,q,s)
       if(data.bones[i].parent>=0)world[i].multiplyMatrices(world[data.bones[i].parent],local[i]);else world[i].copy(local[i])
       skin[i].multiplyMatrices(world[i],invBind[i])
@@ -121,6 +126,7 @@ export function disposeModel(model){
 export function exportOBJ(model){
   let out='# Ultra Fighting Evolution 0 posed export\n',off=1
   for(const e of model.entries){
+    if(!e.mesh.visible)continue
     out+='o '+model.data.key+'_mat'+e.materialId+'\n'
     const p=e.posAttr.array,uv=e.uvAttr.array,n=e.posAttr.count
     for(let i=0;i<n;i++)out+='v '+p[i*3].toFixed(5)+' '+p[i*3+1].toFixed(5)+' '+p[i*3+2].toFixed(5)+'\n'

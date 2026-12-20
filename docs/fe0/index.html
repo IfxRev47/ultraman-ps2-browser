@@ -57,7 +57,7 @@
         <div class="stats"><div><small>三角面</small><b>{{current.tris.toLocaleString()}}</b></div><div><small>{{tab==='actors'?'骨骼节点':'场景节点'}}</small><b>{{model.nb}}</b></div><div><small>材质组</small><b>{{model.entries.length}}</b></div><div><small>{{tab==='actors'?'动作片段':'贴图槽'}}</small><b>{{tab==='actors'?data.animations.length:current.texs.length}}</b></div></div>
         <div class="toggle-grid">
           <label><input type="checkbox" v-model="textureOn" @change="refreshMaterials"><span>纹理贴图</span></label>
-          <label><input type="checkbox" v-model="vertexColorOn" @change="refreshMaterials"><span>顶点色</span></label>
+          <label v-if="tab==='stages'"><input type="checkbox" v-model="vertexColorOn" @change="refreshMaterials"><span>顶点色</span></label>
           <label><input type="checkbox" v-model="wireframe" @change="refreshMaterials"><span>线框</span></label>
           <label><input type="checkbox" v-model="skeleton" @change="refreshOverlay"><span>骨架线</span></label>
           <label v-if="tab==='stages'"><input type="checkbox" v-model="sky" @change="refreshOverlay"><span>远景 / 天空</span></label>
@@ -69,7 +69,7 @@
           <div class="section-title"><span>动作片段</span><em>{{data.animations.length}}</em></div>
           <div class="row2"><input v-model="clipQuery" placeholder="筛选 A000…"><button :class="{on:clip<0}" @click="selectClip(-1)">默认姿势</button></div>
           <div class="clip-list">
-            <button v-for="(a,i) in filteredClips" :key="a.name" :class="{on:clip===clipIndex(a)}" @click="selectClip(clipIndex(a))"><span>{{a.name}}</span><small>{{a.frames}} 帧 · {{a.tracks.length}} 轨</small><em>{{(a.frames/60).toFixed(1)}}s</em></button>
+            <button v-for="(a,i) in filteredClips" :key="a.name" :class="{on:clip===clipIndex(a)}" @click="selectClip(clipIndex(a))"><span>{{clipTitle(a)}}</span><small>{{a.frames}} 帧 · {{a.tracks.length}} 轨</small><em>{{(a.frames/60).toFixed(1)}}s</em></button>
             <div class="empty" v-if="!filteredClips.length">没有匹配的动作</div>
           </div>
         </template>
@@ -115,7 +115,7 @@
     </div>
   </section>
 </div>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=uv4"></script>
 </body>
 </html>
 

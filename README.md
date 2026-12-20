@@ -42,7 +42,14 @@ python -X utf8 ../ultraman-ps2-browser/tools/fe0/decode_audio.py
 python -X utf8 ../ultraman-ps2-browser/tools/fe0/export_web_data.py
 ```
 
-19 个角色、20 个场景。骨架映射与手型筛选见 actor_rigs.py。预览默认隐藏跨度较大的远景层，可在页面开启。部分配色、附着物和动作绑定仍需逐帧对照。
+19 个角色、20 个场景、3,394 段动作。更新旧库时请重新运行 decode_textures.py 和 export_web_data.py。POM 头部先存高再存宽，旧贴图无法仅靠更新网页修复。雷欧的 A007、A188、A189、A190 根据 77 和 78 号轨道显示双截棍。骨架映射与手型筛选见 actor_rigs.py。预览默认隐藏跨度较大的远景层，可在页面开启。部分配色、附着物和动作绑定仍需逐帧对照。
+
+在 PSP 输出目录中可用 Blender 5.2 执行以下可选步骤。blender-fixed 下的工程包含动作和声音，glb 目录为各模型的静态绑定姿势，雷欧武器默认隐藏。纳克尔星人沿用初代的动作库做预览。
+
+```sh
+blender -b --factory-startup --python ../ultraman-ps2-browser/tools/fe0/blender_fixed.py -- glbrest
+node ../ultraman-ps2-browser/tools/fe0/check.mjs
+```
 
 ## 格斗进化 3 · SLPS-25441
 
