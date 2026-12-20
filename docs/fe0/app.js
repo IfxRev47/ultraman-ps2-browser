@@ -84,8 +84,9 @@ createApp({
         data.value=d;const m=buildModel(d,renderer);model.value=m;scene.add(m.root)
         clipQuery.value="";clip.value=d.animations.length?0:-1
         refreshOverlay();refreshMaterials();applyPose();fitView()
+        await loadTextures(m,token)
+        if(token!==loadToken)return
         loading.value=false
-        loadTextures(m,token)
       }catch(e){console.error(e);if(token===loadToken){loading.value=false;error.value=e.message||String(e)}}
     }
     function meshBounds(m,isStage){
